@@ -1,0 +1,4 @@
+# dsh-remote-workspaces: Host half (JSON prefix + agent tools) and browser half (add-workspace dialog).
+- insert:
+    - id: remote-workspaces
+      name: 'dsh-remote-workspaces'

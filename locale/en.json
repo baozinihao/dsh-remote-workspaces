@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Remote workspaces (WSL & SSH)",
+    "description": "Add a workspace from a WSL distribution or an SSH host. The add-workspace dialog (sidebar +, Ctrl+O) gains Local, WSL and SSH tabs that browse the remote tree; a WSL directory is registered as its \\\\wsl.localhost\\… path and works with every file tool, while an SSH directory is registered through the local mount that shows it (sshfs-win or sshfs in WSL). Adds a remote_exec tool for running commands inside the distro or over SSH, and a remote_workspace tool for listing targets and adding workspaces."
+  }
+}

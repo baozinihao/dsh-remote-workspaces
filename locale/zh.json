@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "远程工作区（WSL 与 SSH）",
+    "description": "从 WSL 子系统或 SSH 主机添加工作区。添加工作区对话框（侧栏「+」、Ctrl+O）新增本地、WSL、SSH 三个标签页，可直接浏览远程目录：WSL 目录以 \\\\wsl.localhost\\… 路径登记，所有文件工具照常可用；SSH 目录通过本机已有的挂载点登记（sshfs-win 或 WSL 里的 sshfs）。同时注册 remote_exec 工具用于在发行版内或通过 SSH 执行命令，以及 remote_workspace 工具用于列出目标并添加工作区。"
+  }
+}

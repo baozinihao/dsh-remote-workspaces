@@ -1,0 +1,58 @@
+{
+  "name": "dsh-remote-workspaces",
+  "version": "1.0.0",
+  "description": "Add workspaces from a WSL distribution or an SSH host: browse the remote tree in the add-workspace dialog and run commands where the project really lives.",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "INSTALL.md",
+    "icon.svg"
+  ],
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "wsl",
+    "ssh",
+    "remote",
+    "workspace"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baozinihao/dsh-remote-workspaces.git"
+  },
+  "homepage": "https://github.com/baozinihao/dsh-remote-workspaces#readme",
+  "bugs": {
+    "url": "https://github.com/baozinihao/dsh-remote-workspaces/issues"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}
