@@ -70,7 +70,7 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 .rw-mask{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgb(0 0 0/.38);padding:24px}
-.rw-card{width:min(620px,94vw);max-height:86vh;display:flex;flex-direction:column;overflow:hidden;
+.rw-card{width:min(620px,94vw);height:min(86vh,640px);display:flex;flex-direction:column;overflow:hidden;
   border:.5px solid var(--dsw-alias-border-l3, #d8d8d8);border-radius:var(--dsw-radius-lg,12px);
   background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1a1a1a);
   box-shadow:0 18px 48px light-dark(#00000026,#000000a0);font:13px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -83,13 +83,22 @@ window.__ModuleLoader__.load({
 .rw-tab:hover{background:var(--dsw-alias-bg-layer-2,#f4f4f4)}
 .rw-tab[data-on]{background:var(--dsw-alias-bg-layer-3,#eaeaea);color:var(--dsw-alias-label-primary,#1a1a1a);
   border-color:var(--dsw-alias-border-l4,#cfcfcf);font-weight:600}
-.rw-body{display:flex;flex-direction:column;gap:10px;padding:0 16px;min-height:0;flex:1}
+.rw-body{display:flex;flex-direction:column;gap:10px;padding:0 16px;min-height:0;flex:1 1 auto;overflow:hidden}
 .rw-bar{display:flex;align-items:center;gap:6px}
 .rw-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   padding:6px 8px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-2,#f4f4f4);
   font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
-.rw-list{flex:1;min-height:120px;max-height:320px;overflow:auto;border:.5px solid var(--dsw-alias-border-l3,#d8d8d8);
+.rw-list{flex:1 1 auto;min-height:80px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l4,#cfcfcf) transparent;
+  border:.5px solid var(--dsw-alias-border-l3,#d8d8d8);
   border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-base,#fff)}
+.rw-list:focus-visible{outline:2px solid color-mix(in srgb, var(--dsw-alias-label-primary,#1a1a1a) 45%, transparent);outline-offset:-2px}
+.rw-list::-webkit-scrollbar{width:10px}
+.rw-list::-webkit-scrollbar-track{background:transparent}
+.rw-list::-webkit-scrollbar-thumb{background:color-mix(in srgb, var(--dsw-alias-label-secondary,#666) 35%, transparent);
+  border-radius:8px;border:2px solid transparent;background-clip:content-box}
+.rw-list::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb, var(--dsw-alias-label-secondary,#666) 55%, transparent);
+  border:2px solid transparent;background-clip:content-box}
 .rw-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;background:transparent;
   color:inherit;font:inherit;text-align:left;cursor:pointer}
 .rw-row:hover{background:var(--dsw-alias-bg-layer-2,#f4f4f4)}
@@ -142,6 +151,7 @@ window.__ModuleLoader__.load({
       // depending on its identity would re-probe on every render.
       const tRef = React.useRef(t)
       tRef.current = t
+      const listRef = React.useRef(null)
 
       React.useEffect(() => () => { mountedRef.current = false }, [])
 
@@ -216,7 +226,46 @@ window.__ModuleLoader__.load({
         return () => { cancelled = true }
       }, [open, tab, sshTarget])
 
+      // The directory list scrolls itself. In the desktop shell a wheel event over
+      // an overflowing list does not move it (verified), so the list adjusts its
+      // own scrollTop; the event is swallowed only when the list actually moved,
+      // which keeps the page behind it still.
+      React.useEffect(() => {
+        if (!open) return undefined
+        const element = listRef.current
+        if (element === null) return undefined
+        const onWheel = (event) => {
+          const before = element.scrollTop
+          element.scrollTop = before + event.deltaY
+          if (element.scrollTop !== before) event.preventDefault()
+        }
+        element.addEventListener('wheel', onWheel, { passive: false })
+        return () => element.removeEventListener('wheel', onWheel)
+      }, [open, tab])
+
+      // A newly listed directory opens at its first entry.
+      React.useEffect(() => {
+        if (listRef.current !== null) listRef.current.scrollTop = 0
+      }, [open, tab, listing === null ? '' : listing.path])
+
       if (!open) return null
+
+      /** Keyboard scrolling keeps the listing usable without a wheel. */
+      const onListKeyDown = (event) => {
+        const element = listRef.current
+        if (element === null) return
+        const page = Math.max(60, element.clientHeight - 48)
+        let next
+        if (event.key === 'ArrowDown') next = element.scrollTop + 40
+        else if (event.key === 'ArrowUp') next = element.scrollTop - 40
+        else if (event.key === 'PageDown') next = element.scrollTop + page
+        else if (event.key === 'PageUp') next = element.scrollTop - page
+        else if (event.key === 'Home') next = 0
+        else if (event.key === 'End') next = element.scrollHeight
+        else return
+        element.scrollTop = next
+        event.preventDefault()
+      }
 
       const kind = tab === 'local' ? 'local' : tab
       const remote = kind === 'wsl'
@@ -378,7 +427,13 @@ window.__ModuleLoader__.load({
               disabled: disabled,
               onClick: chooseNative,
             }, tab === 'ssh' ? t('ssh.chooseMount') : t('chooseNative'))),
-          h('div', { className: 'rw-list' },
+          h('div', {
+            className: 'rw-list',
+            ref: listRef,
+            tabIndex: 0,
+            'aria-label': t('list.aria'),
+            onKeyDown: onListKeyDown,
+          },
             loading
               ? h('div', { className: 'rw-empty' }, t('loading'))
               : entries.length === 0
@@ -430,6 +485,7 @@ window.__ModuleLoader__.load({
         'tab.wsl': 'WSL 子系统',
         'tab.ssh': 'SSH 远程',
         loading: '加载中…',
+        'list.aria': '目录列表',
         empty: '这里没有子目录',
         up: '上一级',
         'chooseNative': '选择本机目录…',
@@ -458,6 +514,7 @@ window.__ModuleLoader__.load({
         'tab.wsl': 'WSL',
         'tab.ssh': 'SSH',
         loading: 'Loading…',
+        'list.aria': 'Directory list',
         empty: 'No subdirectories here',
         up: 'Up one level',
         'chooseNative': 'Choose local folder…',
