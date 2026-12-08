@@ -49,6 +49,13 @@ window.__ModuleLoader__.load({
       return (entries ?? []).filter(entry => entry.type === 'directory')
     }
 
+    /** Stable identity of one listing's source, so a result can be matched to its tab. */
+    function sourceIdOf(target) {
+      if (target.kind === 'wsl') return `wsl:${target.distro}`
+      if (target.kind === 'ssh') return `ssh:${target.target}`
+      return 'local'
+    }
+
     /** Call the Host's native directory chooser when the composition serves one. */
     async function pickNativeDirectory() {
       const picker = clientCtx?.remote?.directoryPicker
@@ -138,6 +145,7 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = React.useState('local')
       const [host, setHost] = React.useState(null)
       const [listing, setListing] = React.useState(null)
+      const [stateReady, setStateReady] = React.useState(false)
       const [loading, setLoading] = React.useState(false)
       const [error, setError] = React.useState(null)
       const [notice, setNotice] = React.useState(null)
@@ -152,10 +160,16 @@ window.__ModuleLoader__.load({
       const tRef = React.useRef(t)
       tRef.current = t
       const listRef = React.useRef(null)
+      // Every listing request carries a generation: a response that is no longer
+      // the newest one is dropped, so a directory scan started by a previous open
+      // can never paint over the tab the dialog actually shows.
+      const loadSeq = React.useRef(0)
 
       React.useEffect(() => () => { mountedRef.current = false }, [])
 
       React.useEffect(() => {
+        // A new interaction invalidates whatever the previous one left in flight.
+        loadSeq.current += 1
         if (!open) return
         setTab('local')
         setListing(null)
@@ -166,6 +180,7 @@ window.__ModuleLoader__.load({
         setSshTarget('')
         setDistro('')
         setHost(null)
+        setStateReady(false)
         api('/state').then((value) => {
           if (!mountedRef.current) return
           setHost(value)
@@ -173,14 +188,20 @@ window.__ModuleLoader__.load({
           const firstHost = value?.ssh?.hosts?.[0]?.alias ?? ''
           setDistro(firstDistro)
           setSshTarget(firstHost)
-        }).catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+        }).catch((reason) => {
+          if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason))
+        }).finally(() => {
+          if (mountedRef.current) setStateReady(true)
+        })
       }, [open])
 
       /** Load one directory level for the active tab. */
       const load = React.useCallback(async (target) => {
         if (target === undefined) return
+        const seq = ++loadSeq.current
         setLoading(true)
         setError(null)
+        setListing(null)
         try {
           const query = new URLSearchParams()
           query.set('kind', target.kind)
@@ -188,18 +209,23 @@ window.__ModuleLoader__.load({
           if (target.kind === 'ssh') query.set('target', target.target)
           query.set('path', target.path ?? '')
           const result = await api(`/browse?${query.toString()}`)
-          if (!mountedRef.current) return
-          if (!result.ok) { setError(result.error ?? 'cannot list that directory'); setListing(null); return }
-          setListing(result)
+          if (!mountedRef.current || seq !== loadSeq.current) return
+          if (!result.ok) { setError(result.error ?? 'cannot list that directory'); return }
+          setListing({ ...result, sourceId: sourceIdOf(target) })
         } catch (reason) {
-          if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason))
+          if (mountedRef.current && seq === loadSeq.current) {
+            setError(reason instanceof Error ? reason.message : String(reason))
+          }
         } finally {
-          if (mountedRef.current) setLoading(false)
+          if (mountedRef.current && seq === loadSeq.current) setLoading(false)
         }
       }, [])
 
       React.useEffect(() => {
-        if (!open) return
+        // Browsing starts once the Host's target list has landed, so the first
+        // paint of each open is the selected tab's own directory, never a default
+        // distro's or the previous interaction's.
+        if (!open || !stateReady) return
         if (tab === 'local') { void load({ kind: 'local', path: '' }); return }
         if (tab === 'wsl') {
           if (distro === '') { setListing(null); return }
@@ -208,7 +234,7 @@ window.__ModuleLoader__.load({
         }
         if (sshTarget === '') { setListing(null); return }
         void load({ kind: 'ssh', target: sshTarget, path: '' })
-      }, [open, tab, distro, sshTarget, load])
+      }, [open, stateReady, tab, distro, sshTarget, load])
 
       // Probe an SSH target so the dialog can say whether it answers at all.
       React.useEffect(() => {
@@ -225,6 +251,19 @@ window.__ModuleLoader__.load({
         })
         return () => { cancelled = true }
       }, [open, tab, sshTarget])
+
+      // Escape closes the dialog even when focus is still on the surface that
+      // opened it (the card's own handler only sees keys that reach the card).
+      React.useEffect(() => {
+        if (!open) return undefined
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape' || busy || working) return
+          event.stopPropagation()
+          onCancel()
+        }
+        document.addEventListener('keydown', onKeyDown)
+        return () => document.removeEventListener('keydown', onKeyDown)
+      }, [open, busy, working, onCancel])
 
       // The directory list scrolls itself. In the desktop shell a wheel event over
       // an overflowing list does not move it (verified), so the list adjusts its
@@ -271,9 +310,13 @@ window.__ModuleLoader__.load({
       const remote = kind === 'wsl'
         ? { kind: 'wsl', distro }
         : kind === 'ssh' ? { kind: 'ssh', target: sshTarget } : { kind: 'local' }
-      const canBrowse = listing !== null && listing.ok === true
-      const entries = directories(listing?.entries)
-      const atRoot = canBrowse && (listing.parent === listing.path || listing.parent === undefined)
+      // Render only the listing that belongs to the tab and target on screen.
+      const sourceId = sourceIdOf(remote)
+      const activeListing = listing !== null && listing.sourceId === sourceId ? listing : null
+      const canBrowse = activeListing !== null && activeListing.ok === true
+      const entries = directories(activeListing === null ? undefined : activeListing.entries)
+      const atRoot = canBrowse
+        && (activeListing.parent === activeListing.path || activeListing.parent === undefined)
       const disabled = busy || working
 
       const openTab = (next) => {
@@ -294,24 +337,24 @@ window.__ModuleLoader__.load({
 
       const add = async () => {
         if (!canBrowse) return
-        if (tab === 'local') { onPicked(listing.path); return }
+        if (tab === 'local') { onPicked(activeListing.path); return }
         setWorking(true)
         setError(null)
         setNotice(null)
         try {
           const body = tab === 'wsl'
-            ? { kind: 'wsl', distro, path: listing.path }
+            ? { kind: 'wsl', distro, path: activeListing.path }
             : {
                 kind: 'ssh',
                 target: sshTarget,
-                path: listing.path,
+                path: activeListing.path,
                 ...mountPath.trim() === '' ? {} : { localMount: mountPath.trim() },
               }
           const result = await post('/add', body)
           if (!mountedRef.current) return
           if (result.ok !== true) {
             if (result.code === 'MOUNT_REQUIRED') {
-              setNotice(t('ssh.mountRequired', { path: result.remotePath ?? listing.path }))
+              setNotice(t('ssh.mountRequired', { path: result.remotePath ?? activeListing.path }))
               return
             }
             setError(result.error ?? t('error.addFailed'))
@@ -325,7 +368,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const canAdd = canBrowse && !loading
+      const canAdd = canBrowse && !loading && stateReady
         && (tab === 'local' || (tab === 'wsl' && distro !== '') || (tab === 'ssh' && sshTarget !== ''))
 
       return h(React.Fragment, null,
@@ -418,9 +461,9 @@ window.__ModuleLoader__.load({
               className: 'rw-btn',
               disabled: disabled || !canBrowse || atRoot,
               title: t('up'),
-              onClick: () => { if (canBrowse) go(listing.parent) },
+              onClick: () => { if (canBrowse) go(activeListing.parent) },
             }, '↑'),
-            h('div', { className: 'rw-path', title: listing?.path ?? '' }, listing?.path ?? '—'),
+            h('div', { className: 'rw-path', title: activeListing?.path ?? '' }, activeListing?.path ?? '—'),
             h('button', {
               type: 'button',
               className: 'rw-btn',
@@ -434,7 +477,7 @@ window.__ModuleLoader__.load({
             'aria-label': t('list.aria'),
             onKeyDown: onListKeyDown,
           },
-            loading
+            loading || !stateReady
               ? h('div', { className: 'rw-empty' }, t('loading'))
               : entries.length === 0
                 ? h('div', { className: 'rw-empty' }, canBrowse ? t('empty') : '—')
