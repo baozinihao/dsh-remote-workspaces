@@ -11,7 +11,7 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| DeepSeek Harness | 0.2.2-rc.5 及以上（`<0.3.0`），Desktop 或 Web 均可 |
+| DeepSeek Harness | 0.2.2-rc.5 及以上（`<0.4.0`，已适配 0.3.0-rc.1 及之后的 0.3.x），Desktop 或 Web 均可 |
 | 操作系统 | Windows（WSL 与 OpenSSH 都是系统组件）；macOS/Linux 上插件可安装，但 WSL 标签页无内容 |
 | WSL 工作区 | 已安装 WSL，且至少有一个发行版（`wsl -l -q` 能列出） |
 | SSH 工作区 | 系统自带 `ssh.exe`；用密钥或 ssh-agent 免交互登录（不会弹密码框） |

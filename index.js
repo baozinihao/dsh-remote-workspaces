@@ -22,6 +22,9 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/remote-workspaces',
+    // DSH 0.3 authenticates a named route through its own policy, which is
+    // stricter than relying on the carrier's implicit default.
+    auth: 'required',
     handler: (req, res) => handle(ctx, req, res),
   }), 'dsh-remote-workspaces: /remote-workspaces routes')
 
