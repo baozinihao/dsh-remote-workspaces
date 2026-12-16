@@ -40,13 +40,13 @@ https://github.com/baozinihao/dsh-remote-workspaces
 2. **设置 → 插件 → 添加插件**，填 tgz 的绝对路径：
 
    ```
-   C:\Users\<你>\Downloads\dsh-remote-workspaces-1.0.0.tgz
+   C:\Users\<你>\Downloads\dsh-remote-workspaces-1.0.1.tgz
    ```
 
    若界面不接受纯路径，可加 `file:` 前缀：
 
    ```
-   file:C:\Users\<你>\Downloads\dsh-remote-workspaces-1.0.0.tgz
+   file:C:\Users\<你>\Downloads\dsh-remote-workspaces-1.0.1.tgz
    ```
 
 3. 确认安装并启用。
@@ -156,7 +156,7 @@ ssh -o BatchMode=yes <目标> "uname -s"
 **Q：SSH 页能浏览，但添加时报「没有本地挂载点」**
 这是设计上的保护：DSH 的工作区必须是本机可读的目录，插件不会登记一个看不见文件的工作区。按上一节挂载后再添加。
 
-**Q：直接访问 `http://127.0.0.1:<端口>/remote-workspaces/state` 返回 401**
+**Q：直接访问 `http://127.0.0.1:<端口>/remote-workspaces/state` 返回 401/403**
 正常。该路由只接受页面自身的浏览器会话（Connection 校验 Host/Origin 与会话凭证），不对外网开放。
 
 **Q：WSL 工作区里 agent 直接跑 `npm test` 报错**
